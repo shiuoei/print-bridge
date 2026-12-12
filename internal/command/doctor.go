@@ -14,7 +14,8 @@ import (
 	"github.com/shiuoei/print-bridge/internal/domain"
 )
 
-// Doctor levels mirror the exit-code contract in docs/FEATURES.md C03:
+// Doctor levels mirror the CLI exit-code contract (see cmd/print-bridge/exit.go
+// and the "Exit codes" section of the CLI help):
 // FAIL means the agent cannot work, WARN means degraded but usable.
 const (
 	DoctorOK   = "ok"

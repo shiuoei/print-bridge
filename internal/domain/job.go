@@ -26,21 +26,22 @@ type Job struct {
 	Paper       *Paper `json:"paper,omitempty"`
 
 	// ScaleMode, Direction and Center control how a page is fitted onto the
-	// requested paper. Some business front-ends send
-	// them on every file job; other clients never send them. Both are
-	// accepted because they only affect PDF rendering.
+	// requested paper. Some business front-ends send them on every file job;
+	// other clients never send them. Both are accepted because they only affect
+	// PDF rendering.
 	//
-	//   ScaleMode "actual"    print 1:1 (noscale), cropping anything past the paper
-	//   ScaleMode "fill"      stretch to the paper in both dimensions
-	//   ScaleMode "fit_width" fit inside the paper by width
-	//   ScaleMode "fit_height" fit inside the paper by height
+	//   ScaleMode "actual"    1:1 at most: "shrink" when centred (the default),
+	//                         otherwise "noscale" from the paper's top-left
+	//   ScaleMode "fill"      fit inside the paper (never stretch)
+	//   ScaleMode "fit_width" fit inside the paper; single-axis fitting is not
+	//   ScaleMode "fit_height" available, so both degrade to a full fit
 	//   ScaleMode "" (unset)  fit inside the paper, preserving aspect ratio
 	//
-	// SumatraPDF's -print-settings only knows noscale, shrink, fit and stretch,
-	// so fit_width/fit_height cannot be honoured by it directly: they are mapped
-	// onto the closest of those (see printer.PrintOptions). They are still
-	// accepted because the front-end sets them by default, and rejecting them
-	// would fail a print over an option that only refines the scaling.
+	// SumatraPDF's -print-settings only knows noscale, shrink and fit (it has no
+	// stretch or center token; unknown tokens are silently ignored), so every
+	// mode maps onto that closed set. See printer.PrintOptions and
+	// docs/DEVELOPMENT.md §4.3. Rejecting the width/height modes would fail a
+	// print over an option that only refines the scaling.
 	ScaleMode string `json:"scale_mode,omitempty"`
 	Direction string `json:"direction,omitempty"`
 	Center    *bool  `json:"center,omitempty"`

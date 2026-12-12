@@ -220,8 +220,7 @@ func onlyIncludesToken(only []string) bool {
 	return false
 }
 
-// diffConfig produces a redacted change list. Secrets never print in clear text,
-// mirroring the requirement in FEATURES.md S05.
+// diffConfig produces a redacted change list. Secrets never print in clear text.
 func diffConfig(before, after domain.Config) []string {
 	var out []string
 	if before.Service.Port != after.Service.Port {

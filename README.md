@@ -19,7 +19,7 @@
 
 ## 快速开始
 
-要求 Go 1.27+，Windows 构建另需 Node.js（用于前端资源）。
+要求 Go 1.27+。构建不需要 Node.js；只有 `go test ./internal/agent` 里真实执行文档客户端的测试需要 Node.js（见[开发说明 · 测试注意事项](docs/DEVELOPMENT.md#测试注意事项)）。
 
 ```powershell
 $env:GOCACHE='D:\path\to\print-bridge\.cache\go-build'
@@ -29,6 +29,21 @@ go run ./cmd/desktop                  # 桌面程序
 go run ./cmd/server serve             # Linux headless 服务
 go run ./cmd/print-bridge status      # CLI（需 Agent 在运行）
 go test ./...                         # 全部测试
+```
+
+## 安装（Windows）
+
+已发布版本从 [Releases](https://github.com/shiuoei/print-bridge/releases/latest) 下载最新的 `print-bridge-setup-<version>-amd64.exe` 安装；也可以在 PowerShell 中执行：
+
+```powershell
+irm https://github.com/shiuoei/print-bridge/releases/latest/download/install.ps1 | iex
+```
+
+发布包只包含桌面程序（`PrintBridge.exe` 与自带的 SumatraPDF）。CLI 和 Linux headless 服务不随 Release 分发，需要从源码构建：
+
+```powershell
+go build -o print-bridge.exe ./cmd/print-bridge
+go build -o print-bridge-server ./cmd/server
 ```
 
 打包 Windows 安装包：
