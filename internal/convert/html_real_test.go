@@ -87,7 +87,18 @@ func TestHTMLRealChromiumBlocksSubresources(t *testing.T) {
 	outdir := t.TempDir()
 	pdf, _, err := RenderHTML(ctx, job, cfg, outdir, "")
 	if err != nil {
-		t.Fatalf("RenderHTML failed: %v", err)
+		// A blocked sub-resource makes the renderer refuse to emit a partial
+		// PDF, which is the secure outcome. Require the error to name that
+		// guard so an unrelated Chromium failure cannot pass this test.
+		if !strings.Contains(domain.MessageOf(err), "blocked sub-resource") {
+			t.Fatalf("RenderHTML failed for an unrelated reason: %v", err)
+		}
+		if hits := atomic.LoadInt32(&loopbackHits); hits != 0 {
+			t.Fatalf("S01 FAILED: the page reached a loopback sub-resource %d time(s); "+
+				"the HTML proxy does not block private targets", hits)
+		}
+		t.Logf("S01 passed: render refused (%v) with 0 loopback hits", err)
+		return
 	}
 	fi, err := os.Stat(pdf)
 	if err != nil {

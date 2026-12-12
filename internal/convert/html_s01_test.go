@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -322,7 +323,15 @@ func renderPage(t *testing.T, page string, waitMS int) {
 	defer cancel()
 	pdf, _, err := RenderHTML(ctx, job, cfg, t.TempDir(), "")
 	if err != nil {
-		t.Fatalf("RenderHTML: %v", err)
+		// RenderHTML refuses to produce a PDF once a sub-resource was blocked
+		// (see TestRenderHTMLRefusesOnBlockedResource). That refusal is the
+		// secure outcome these tests want, but an unrelated failure must not be
+		// mistaken for a block, so the error has to name the guard.
+		if !strings.Contains(domain.MessageOf(err), "blocked sub-resource") {
+			t.Fatalf("RenderHTML failed for an unrelated reason: %v", err)
+		}
+		t.Logf("render refused by the blocked-sub-resource guard: %v", err)
+		return
 	}
 	data, err := os.ReadFile(pdf)
 	if err != nil {
