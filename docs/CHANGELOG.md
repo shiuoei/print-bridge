@@ -2,6 +2,28 @@
 
 记录已完成的改动与其验证证据。**未验证的内容明确标注"待验证"，不得写成"通过"。**
 
+## 2026-12-12
+
+### 文档状态与仓库卫生整理（无功能改动）
+
+TODO/DEVELOPMENT/CHANGELOG/README 与代码、已验证发布事实对齐；修正过期注释与死引用；整理构建依赖声明；补 IPC 单元测试。未改动协议、配置、状态语义、版本号、发布说明与 GitHub Actions。
+
+- 文档同步：[docs/TODO.md](TODO.md) 更新发布状态（`v0.2.1` 已发布）、CUPS 系统队列追踪/远程批量幂等/死信状态、HTML 发布门槛、历史保留与覆盖率缺口；[docs/DEVELOPMENT.md](DEVELOPMENT.md) 更正 §4.4 终态语义（Windows 停在 `submitted`，CUPS 可追踪 `completed`/`unknown`）、§6 发布包范围、§7.1 CUPS 追踪提示、§8 剩余清单；[README.md](../README.md) 重建 Node.js 说明，新增 Windows 安装与发布包内容（Release 只含桌面程序，CLI/headless 需源码构建）。
+- 死引用与过期注释：删除 `internal/command/doctor.go`、`cmd/print-bridge/exit.go`、`cmd/print-bridge/config_transfer.go` 中对已删除 `docs/FEATURES.md` 的引用；`internal/domain/job.go` 的 `scale_mode` 注释改为实际映射（`fill`/`fit_width`/`fit_height`/未指定 → `fit`；SumatraPDF 无 `stretch`/`center` 令牌）。
+- 构建依赖：`go.mod` 增加 `tool github.com/egoist/mygo/cmd/mygo`，`go mod tidy` 后直接依赖不再误标 `// indirect`，`go.sum` 补全发布工具依赖；发布命令在 `-mod=readonly` 下仍可构建。
+- 测试：新增 `internal/ipc/ipc_test.go`（帧格式往返/非法长度/坏帧、状态请求、协议版本拒绝），`internal/ipc` 覆盖率 0% → 50.0%；真实 Chromium 门控测试按生产"阻断资源即拒绝渲染"的既有设计更新预期后重跑通过。
+
+验证（Windows 11 / Go 1.27.4 / Node 24.22）：
+
+- `go mod tidy -diff` 无输出；`go build -mod=readonly ./...`、`GOOS=linux GOARCH=amd64`、`GOOS=darwin GOARCH=arm64` 构建通过。
+- `go build -mod=readonly github.com/egoist/mygo/cmd/mygo` 通过（发布工具依赖完整）。
+- `go run github.com/egoist/mygo/cmd/mygo build -skip-installer -platform windows/amd64` 成功（`PrintBridge 0.2.1`，1m29s；产物在已忽略的 `build/windows-amd64/`，未设置私钥因此不签名更新）。
+- `go vet ./...`、`gofmt -l cmd internal` 通过（无输出）。
+- `go test -count=1 -timeout 600s ./...` 全部通过（含新增 IPC 测试）。
+- `PRINTBRIDGE_REAL_CHROMIUM=1 go test -count=1 -timeout 420s -run 'TestHTMLRealChromium|TestS01' ./internal/convert` 通过（12 项，41.7 s）；负对照确认无保护时目标可达，受保护时 0 命中并拒绝产出残缺 PDF。
+
+未做/未验证：无真实打印机、Office/WPS、CUPS、macOS 或 0.2.0→0.2.1 客户端实机验证；未改动 `mygo.json`、`docs/RELEASES.md`、工作流与已发布资产；未推送远端。
+
 ## 2026-11-21
 
 ### 版本定为 0.2.1（0.2.0 发布闭环已验证）
@@ -248,7 +270,9 @@
 - 跨机器场景、长时间断线重连压力
 - `fit_width`/`fit_height` 的实际打印视觉效果
 - Office COM 激活卡死、宏文档、LibreOffice 超时
-- CUPS 逐格式打印、macOS/Linux 真实设备
+- CUPS 逐格式打印、系统队列追踪、macOS/Linux 真实设备
 - 真实公网复杂页面版面正确性
 - DNS 重绑定攻击、浏览器直连绕过代理
-- 代码签名、更新器、Linux deb/rpm 打包
+- 代码签名、Windows 签名后覆盖升级
+- 0.2.0 → 0.2.1 客户端实机自动升级（发布物已就绪）
+- Linux deb/rpm 打包与 systemd 加固

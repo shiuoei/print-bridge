@@ -109,7 +109,7 @@
 
 `queued`、`downloading`、`printing`、`submitted`、`completed`、`failed`、`unknown`、`cancelled`。
 
-当前实现主要产生 `queued/downloading/printing/submitted/failed/cancelled`；系统队列完成追踪尚未实现，因此终态通常停在 `submitted`。单任务和批量子任务各自持有可取消 context，活动下载/转换会收到取消信号；已开始提交打印/已提交的任务返回 `JOB_NOT_CANCELLABLE`。
+当前实现主要产生 `queued/downloading/printing/submitted/completed/failed/unknown/cancelled`。Windows 后端拿不到可查询的系统队列句柄，终态通常停在 `submitted`；CUPS 后端在提交后尝试追踪，能确认完成时产生 `completed`，无法确认时产生 `unknown`（无匹配不代表失败）。单任务和批量子任务各自持有可取消 context，活动下载/转换会收到取消信号；已开始提交打印/已提交的任务返回 `JOB_NOT_CANCELLABLE`。
 
 错误帧含 `error_code`、`request_id`、`message`；**失败任务的 `job_status` 帧同样含 `error_code`** 并入库，客户端无需解析消息文本。
 
@@ -142,7 +142,7 @@
 | PDF | 公网下载或 data URL，验证 `%PDF-`；Windows SumatraPDF、Unix CUPS | 已实测出纸；纸张与份数在 spooler 层验证 |
 | image | Go 解码 PNG/JPEG，生成单页 PDF | JPEG 已实测出纸；PNG、透明背景、大图内存限制待验 |
 | Office | OOXML ZIP 校验；Windows 尝试 Office/WPS COM，未安装时回退 LibreOffice；Unix LibreOffice | DOCX/XLSX/PPTX 已实测转换；COM 激活卡死、宏/外链待验 |
-| HTML | Chromium CDP 导航 + `PrintToPDF`；本地代理限制目标 IP | 真实 Chrome 完成 7 类子资源攻击面验证并配负对照；DNS 重绑定仍属残余风险 |
+| HTML | Chromium CDP 导航 + `PrintToPDF`；本地代理限制目标 IP | 2026-12-12 在真实 Chrome 上重跑 S01 与子资源测试通过：负对照证明目标无保护时可达，受保护时 0 命中，且渲染按设计拒绝产出残缺 PDF；DNS 重绑定仍属残余风险 |
 
 ### 5.1 打印参数要点
 
@@ -199,6 +199,8 @@ go run github.com/egoist/mygo/cmd/mygo build -platform windows/amd64
 ```
 
 产物在 `build/windows-amd64/`：`PrintBridge.exe`、`SumatraPDF.exe`、`print-bridge-setup-<version>-amd64.exe`。
+
+发布包只含桌面程序与自带 SumatraPDF；CLI（`cmd/print-bridge`）与 Linux headless（`cmd/server`）目前需从源码构建（`go build -o print-bridge.exe ./cmd/print-bridge`、`go build -o print-bridge-server ./cmd/server`），是否纳入 Release 待决策。
 
 图标只有一个源文件：`cmd/desktop/assets/icon.png`，由 `mygo.json` 的 `icon` 指给构建工具。`mygo build` 把它写成 exe 的 `RT_ICON`/`RT_GROUP_ICON` 资源（16/24/32/48/64/128/256）与 NSIS 安装器的 `MUI_ICON`/`MUI_UNICON`；窗口与托盘在同一份 PNG 上运行时缩放（`cmd/desktop/appicon.go`），所以 `go run ./cmd/desktop` 这类没有 exe 资源的构建也有图标。换图标只需替换该 PNG（正方形、建议 1024×1024），重新构建即可。
 
@@ -455,7 +457,7 @@ const final = await pb.waitTerminal(accepted.job_id);   // "submitted" — 已�
 
 **状态推送是一次性的。** `job_status` 只在状态变化那一刻推一次。任务若在注册监听前就结束（打印快时仅几百毫秒），那条帧已发过。上面的 `waitTerminal` 用"先订阅、再 `query` 补查"解决。**只订阅不补查是自研客户端最常见的 bug。**
 
-**`submitted` 通常就是终点。** Windows 后端拿不到系统队列回执，流程停在 `submitted`。若后端支持队列追踪，可把 `submitted` 从 `terminal` 集合移除，继续等 `completed`——但必须后端真能查，否则只会等到超时。
+**`submitted` 通常就是终点。** Windows 后端拿不到系统队列回执，流程停在 `submitted`。CUPS 后端会在 `submitted` 之后继续追踪，可能再推一次 `completed` 或 `unknown`；如果客户端需要这个终局结果，可把 `submitted` 从 `terminal` 集合移除，继续等 `completed`——但必须后端真能查，否则只会等到超时。
 
 ### 7.2 浏览器注意事项
 
@@ -466,8 +468,8 @@ const final = await pb.waitTerminal(accepted.job_id);   // "submitted" — 已�
 
 ## 8. 后续实现顺序与发布门槛
 
-1. **协议与远程收尾：** 系统队列 `completed`/`unknown` 追踪、远程批量整体幂等、`test-remote` 在真实业务 endpoint 验收、死信人工处理、持久日志轮转和诊断包。
-2. **真实环境验收：** 办公室转换的 COM 激活卡死与宏安全、CUPS 逐格式、各驱动纸张矩阵、浏览器真实业务页面。
-3. **产品化：** 代码签名（当前未签名，SmartScreen 会告警）、更新器与签名校验、Linux deb/rpm、CI。
+1. **协议与远程收尾：** `test-remote` 在真实业务 endpoint 验收、持久日志轮转和诊断包。系统队列追踪、远程批量整体幂等、死信人工处理已实现；CUPS 追踪仍待真机验收。
+2. **真实环境验收：** Office/WPS COM 激活卡死与宏安全、CUPS 逐格式、各驱动纸张矩阵、浏览器真实业务页面。
+3. **产品化：** 代码签名（当前未签名，SmartScreen 会告警）、Linux deb/rpm 与 systemd 加固、CI 测试门禁、CLI/headless 发布产物决策。更新器与签名更新已发布到 0.2.1，剩余 0.2.0 客户端实机升级。
 
-发布门槛：未通过真实 Chromium 子资源绕过、Office/WPS 进程归属、真实打印机三类测试的能力，不得标为生产可用。
+发布门槛：HTML 子资源绕过已于 2026-12-12 在真实 Chromium 上通过；Office/WPS 进程归属与真实打印机出纸两类测试未通过前，相应能力不得标为生产可用。
